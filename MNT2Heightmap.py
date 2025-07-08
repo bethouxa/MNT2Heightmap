@@ -260,7 +260,7 @@ def _make_paths(inpath: Path | str, outpath: Path = None, dsf: int = 1, transp: 
     allows the user to specify just about any (valid but not necessarily existing) path(s) and it will figure things out."""
 
     # Input: 3 cases: list of files, directory, single file (invalid paths will throw FileNotFoundException from the else clause).
-    if re.fullmatch(str(inpath), '".*?"(,".*?")+'):
+    if re.fullmatch('".*?"(,".*?")+', str(inpath)):  # List of double-quoted files separated by commas
         good_infiles = [Path(f) for f in inpath.split(',')]
     elif Path(inpath).is_dir():
         good_infiles = [Path(inpath)/files for files in os.listdir(inpath) if files.endswith('.asc')]
