@@ -1,4 +1,5 @@
 numpy==2.2.4
 pypng==0.20220715.0
 scikit-image==0.25.0
-tqdm==4.67.1
+tqdm~=4.67.1
+pillow~=11.1.0

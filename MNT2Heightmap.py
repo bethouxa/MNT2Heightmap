@@ -20,6 +20,7 @@ from datetime import datetime
 
 import png
 from PIL import Image,ImageFont,ImageDraw
+from PIL.PngImagePlugin import PngInfo
 
 # Utility functions
 
@@ -51,10 +52,16 @@ def get_drawn_text_bitmap(text: str, whitevalue: int, fontfam: str = 'arial', fo
     return white_on_black_arr
 
 
-# Class used to hold properties and accesses to the raw input files + couple computed properties
+def set_png_metadata(image_path: Path, info: dict) -> None:
+    metadata = PngInfo()
+    for tag in info.keys():
+        metadata.add_text(tag, info[tag])
+    targetImage = Image.open(image_path)
+    targetImage.save(image_path, pnginfo=metadata)
 
 
 class ASCFile:
+    """Class used to hold properties and accesses to the raw input files + couple computed properties"""
     nCols: int
     nRows: int
     minX: float
@@ -227,6 +234,12 @@ def process_files(inpaths: list, outpath: Path, max_alti: int, downscalefactor: 
     else:
         img = png.from_array(thebigarray.tolist(), mode="L;16")
     img.save(outpath)
+    set_png_metadata(outpath, {
+        "source-images": ','.join([str(path) for path in inpaths]),
+        "downscale-factor": str(downscalefactor),
+        "max-altitude": str(max_alti)
+    })
+
 
 
 # Benchmark helpers
@@ -343,3 +356,5 @@ if __name__ == "__main__":
         max_alti=args.max_altitude,
         mark_files=args.mark_edges
     )
+
+    print(outpath)
