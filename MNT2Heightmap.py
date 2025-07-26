@@ -37,7 +37,7 @@ def mapValue(value, fromRange: tuple, toRange: tuple) -> float:
     return toRange[0] + (valueScaled * toSpan)
 
 
-def get_drawn_text_bitmap(text: str, whitevalue: int, fontfam: str = 'arial', fontsize: int = 16) -> np.ndarray:
+def get_drawn_text_bitmap(text: str, whitevalue: int, fontfam: str = 'arial', fontsize: int = 16) -> np.ndarray[np.int32] :
     font = ImageFont.truetype(fontfam, fontsize)
     left,top,right,bottom = font.getbbox(text)
     w, h = int(right - left), int(bottom - top)
@@ -65,11 +65,15 @@ class ASCFile:
     nCols: int
     nRows: int
     minX: float
+    maxX: float
     minY: float
+    maxY: float
     rowcount: int
-    cellSize: int
-    minAltitude: float
-    maxAltitude: float
+    cellSize: float
+    minAltitude: np.float32
+    maxAltitude: np.float32
+    nodata_value: float
+    has_nodata: bool
     _data: ndarray
     _filepath: Path
 
@@ -93,7 +97,9 @@ class ASCFile:
                         case 4:
                             self.minY = float(re.search("[0-9.]+", line).group())
                         case 5:
-                            self.cellSize = int(float(re.search("[0-9.]+", line).group()))  # int(float()) because the input is a string repr of a decimal number so we can't int() directly
+                            self.cellSize = float(re.search("[0-9.]+", line).group())  # int(float()) because the input is a string repr of a decimal number so we can't int() directly
+                        case 6:
+                            self.nodata_value = float(re.search("-?[0-9.]+", line).group())
             except Exception:
                 print("Cannot parse " + self.name)
                 raise
@@ -133,7 +139,8 @@ class ASCFile:
         try:
             return self._data
         except AttributeError:
-            self._data = np.loadtxt(self._filepath, dtype=float, skiprows=6, encoding='utf-8')
+            self._data = np.loadtxt(self._filepath, dtype=np.float32, skiprows=6, encoding='utf-8')
+            self.has_nodata = self.nodata_value in self._data
             return self._data
 
     def coord2index(self, x, y) -> int:
@@ -143,13 +150,36 @@ class ASCFile:
     def free_data(self) -> None:
         del self._data
 
-    def simple_image(self, outpath, dsf: int, maxAlt: int = None):
-        """Generates an image from the current ASCFile. Does not support transparency, modifiers, compositing, marking, etc, see process_files for that"""
-        if maxAlt is None:
-            maxAlt = self.maxAltitude
-        imagedata_raw: ndarray = skimage.measure.block.block_reduce(self.data, block_size=dsf, func=np.mean).astype(np.int32)
-        imagedata_interpd: ndarray = np.array([mapValue(imagedata_raw[i], (0,maxAlt),(0,0xffff)) for i in range(0,imagedata_raw.size)]).astype(np.int32)
-        png.from_array(imagedata_interpd.tolist(), mode="L;16").save(outpath)
+    def toImageData(self, max_alti: int = None, downscalefactor: int = 1, transparency_on_empty: bool = False, modifier: Callable = lambda x: x, mark_files: bool = False):
+        max_alti = max_alti or self.maxAltitude  # Default param handling
+        white_value = 0xffff  # Magic constant equal to white value for the image mode used (here L;16 -> 16 bits -> 0xffff)
+        assert self.nCols % downscalefactor == 0  # TODO: remove, good luck lmao
+
+        if self.maxAltitude > max_alti:
+            print(f"Warning: input file {self.name} has portions going above the specified max altitude ({max_alti}) and will be truncated")
+
+        interp_source = (modifier(0), modifier(max_alti))  # Max value of Z for a french map
+        interp_target = (0, white_value)  # Max pixel color for given png mode (16 bits greyscale)
+
+        # Downscale the data
+        work_array: np.ndarray = np.array(skimage.measure.block.block_reduce(self.data, block_size=downscalefactor, func=np.mean))
+        # Truncate
+        work_array = np.minimum(max_alti, work_array)
+        # Apply modifier
+        work_array = modifier(work_array)
+        # Interpolate from 0->max_alti to black->white
+        work_array = np.interp(work_array, interp_source, interp_target)
+        # Convert to int32
+        work_array = work_array.astype(np.int32)
+
+        if mark_files:
+            filename_bitmap = get_drawn_text_bitmap(self.name, whitevalue=white_value)
+            filename_width,filename_height=np.shape(filename_bitmap)
+            # Paste the name of the file on the top left corner of its area with a hardcoded 2 px margin
+            
+            work_array[2:2+filename_width, 2:2+filename_height] = filename_bitmap
+
+        return work_array
 
 
 # Business functions
@@ -305,10 +335,10 @@ def _make_paths(inpath: Path | str, outpath: Path = None, dsf: int = 1, transp: 
 if __name__ == "__main__":
 
     func_map = {
-        "sqrt": math.sqrt,
-        "log2": math.log2,
-        "log10": math.log10,
-        "sqre": lambda x: x**2,
+        "sqrt": np.sqrt,
+        "log2": np.log2,
+        "log10": np.log10,
+        "sqre": np.square,
         "raw": lambda x: x
     }
 
