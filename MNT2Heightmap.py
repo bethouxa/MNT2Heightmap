@@ -73,7 +73,6 @@ class ASCFile:
     minAltitude: np.float32
     maxAltitude: np.float32
     nodata_value: float
-    has_nodata: bool
     _data: ndarray
     _filepath: Path
 
@@ -135,12 +134,15 @@ class ASCFile:
         return self.data.max()
 
     @property
+    def has_nodata(self) -> bool: # Lazyload
+        return self.nodata_value in self.data
+
+    @property
     def data(self) -> ndarray:
         try:
             return self._data
         except AttributeError:
             self._data = np.loadtxt(self._filepath, dtype=np.float32, skiprows=6, encoding='utf-8')
-            self.has_nodata = self.nodata_value in self._data
             return self._data
 
     def coord2index(self, x, y) -> int:
@@ -307,21 +309,21 @@ def _make_paths(inpaths: list[str], outpath: Path | None = None, dsf: int = 1, t
     
     good_infiles = []
     for inpath in inpaths:
-        path = Path(inpath)
-        if path.is_dir():  # If it's a directory, get all .asc and .mnt files
-            good_infiles += [file for file in os.listdir(path) if file.endswith('.asc') or file.endswith('.mnt')]
+        inpath_obj = Path(inpath)
+        if inpath_obj.is_dir():  # If it's a directory, get all .asc and .mnt files
+            good_infiles += [Path(file) for file in inpath_obj.iterdir() if file.suffix == '.asc' or file.suffix == '.mnt']
         else:
             # Not a glob pattern, treat as literal path
-            if not path.exists():
+            if not inpath_obj.exists():
                 raise FileNotFoundError(f"File not found: {inpath}")
-            good_infiles.append(path)
+            good_infiles.append(inpath_obj)
 
     # Output: 4 cases: is valid file path, is directory path, is not specified, and name depends on whether input is a file or list of files
     date = datetime.today().strftime('%Y-%m-%d')
     if len(good_infiles) > 1:
-        basename = f"{good_infiles[0].parent.name}_scale{dsf}_{"transp_" if transp else ""}{date}.png"
+        basename = f"{good_infiles[0].parent.stem}_scale{dsf}_{"transp_" if transp else ""}{date}.png"
     else:
-        basename = f"{good_infiles[0].name}_scale{dsf}_{"transp_" if transp else ""}{date}.png"
+        basename = f"{good_infiles[0].stem}_scale{dsf}_{"transp_" if transp else ""}{date}.png"
 
     if outpath:  # Outfile specified
         if outpath.parent.exists() and not outpath.exists():  # Valid file path
