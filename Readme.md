@@ -1,8 +1,18 @@
-# Topo2STL
+# MNT2Heightmap
 
-Converts MNT topographical data (like those provided by IGN RGEALTI/BDALTI services) into greyscale heightmaps for use in 3D modeling software. The output images are greyscale PNGs with a resolution of 16 bit per channel which allow for a precision that will probably exceed the precision of your input data (0.13 m resolution).
+Converts MNT topographical data (like those provided by IGN RGEALTI/BDALTI services) into greyscale heightmaps for use in 3D modeling software. Supports an output channel width of 16 bit per channel in PNG format allowing for sub-meter resolution across a range of >4 km real-world height.
 
 Can take arbitrarily (im)precise maps and downscale as needed to fit any area/processing capabilities.
+
+## Acknowledgements
+
+Some test data supplied with this program (and the originally intended data sources for this program) are from datasets RGE ALTI, BD ALTI and LiDAR HD by INSTITUT NATIONAL DE L'INFORMATION GEOGRAPHIQUE ET FORESTIERE, under Open License 2.0. A huge thanks for placing their incredible data under open licenses.
+
+[Nuages de points LiDAR HD](https://cartes.gouv.fr/rechercher-une-donnee/dataset/IGNF_NUAGES-DE-POINTS-LIDAR-HD?redirected_from=geoservices.ign.fr)
+
+[RGE ALTI®](https://cartes.gouv.fr/rechercher-une-donnee/dataset/IGNF_RGE-ALTI)
+
+[BD ALTI®](https://cartes.gouv.fr/rechercher-une-donnee/dataset/IGNF_BD-ALTI)
 
 ## Usage
 
@@ -38,19 +48,22 @@ input_path
     Mark the edges of individual input files and displays the original filename in the output image
 ```
 
+The python file can be loaded as a module. The module provides an ASCFile class that describes the provided
+file's data as a 2D numpy array along w/ metadata, and the helper functions to "stitch" an atlas of files into a single image.
+
 ## Output images information
 
 ### Format
 
 Output images are PNGs with a single 16-bit channel (L;16 mode), plus an additional alpha channel (LA;16 mode) when -t is specified.
 Pixel brightness is proportional to the altitude after modifiers are applied (see below), with 0x0 being 0m (according
-to the input files, usually average sea level) and 0xFFFF being the MAX_ALTITUDE meters (by default 4500).
+to the input files, usually average sea level) and 0xFFFF being MAX_ALTITUDE meters (by default 4500).
 If source data is missing, the resulting color is 0x0. If the alpha channel is enabled with -t, the resulting pixel will additionally be transparent.
 
 ### Modifiers
 
-By default (or with '-m raw') output image color is lineraly proportional to altitude, but the "linear" part can be
-modified using the -m parameter. This is useful when the output is used for cosmetic purposes like in a 3D printing pipeline.
+By default, (or with '-m raw') output image color is lineraly proportional to altitude, but the "linear" part can be
+modified using the -m parameter. This is useful when the output is used for cosmetic purposes like in a 3D printing pipeline and/or to highlight terrain changes on relatively flat terrain.
 
 ### Output image size
 
@@ -62,6 +75,8 @@ Altitude data is lazyloaded: when an ASCFile object is instanced, only metadata 
 
 For some ungodly reason the IGN MNT files are "west-up": the "top line" of the file represents the "leftmost" column of a traditional map. Note the rot90 call before incorporating the map data to the assembled image data.
 
-Remember to call `ASCFile.free_data()` when working with big areas at small resolutions to avoid excessive RAM usage.
+Remember to call `ASCFile.free_data()` when working with big areas at small resolutions to avoid excessive RAM usage (and pray Python's GC does its job).
 
 Primer on how to apply the heightmap to a mesh in blender: https://youtu.be/7-cGwA65hRA?si=4fc--g_BbEew7ysP&t=86
+
+TODO: specify coordinates for the output image. Learn how to use the QGis Python API for making and importing shapes.
