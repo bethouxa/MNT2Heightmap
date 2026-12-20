@@ -1,15 +1,16 @@
+import numpy as np
+
 import MNT2Heightmap
 from pathlib import Path
 import tempfile
 import png
 
-from time import sleep
 
 def test_toImageData_noRegression():
     sampleFiles = [
         Path("./SampleASCFiles/sample_1.asc"),
         Path("./SampleASCFiles/sample_2.asc"),
-        Path("./SampleASCFiles/sample_3")
+        Path("./SampleASCFiles/sample_3.asc")
     ]
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -33,16 +34,17 @@ def test_toImageData_noRegression():
             work_array = ascf.toImageData(
                 max_alti=4500,
                 downscalefactor=1,
-                modifier=lambda x: x
+                modifier=lambda x: x,
+                transparency_on_empty=False
             )
+            work_array = np.rot90(work_array,k=3)
             img = png.from_array(work_array.tolist(), mode="L;16")
             with open(newFile, "wb") as f:
                 img.write(f)
 
             # Comparison
+
             _, _, oldPixels, _ = png.Reader(filename=refFile).read()
             _, _, newPixels, _ = png.Reader(filename=newFile).read()
-            #breakpoint()
-            #assert list(oldPixels) == list(newPixels)
+            assert list(oldPixels) == list(newPixels)
 
-test_toImageData_noRegression()
